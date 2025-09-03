@@ -1,0 +1,95 @@
+# Core libraries
+import numpy as np
+import matplotlib.pyplot as plt
+
+# ML + NN
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+
+# Datasets + utilities
+from sklearn.datasets import make_moons, make_circles
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import confusion_matrix
+
+X_moons, y_moons = make_moons(n_samples=1000, noise=0.2, random_state=42)
+X_circles, y_circles = make_circles(n_samples=1000, noise=0.1, factor=0.5, random_state=42)
+
+# ===== Seeds (once) =====
+np.set_printoptions(suppress=True, linewidth=120)
+tf.random.set_seed(42)
+np.random.seed(42)
+
+# ===== Model builders =====
+def linearModelGenerator(input_dim: int):
+    model = keras.Sequential([
+        layers.Input(shape=(input_dim,)),
+        layers.Dense(1, activation="sigmoid")
+    ])
+    model.compile(
+        optimizer=keras.optimizers.SGD(learning_rate=0.5),
+        loss="binary_crossentropy",
+        metrics=["accuracy"]          # <- lowercase
+    )
+    return model
+
+def nonLinearModelGenerator(input_dim: int, hidden_units: int = 8, hidden_act: str = "tanh"):
+    model = keras.Sequential([
+        layers.Input(shape=(input_dim,)),
+        layers.Dense(hidden_units, activation=hidden_act),
+        layers.Dense(1, activation="sigmoid")
+    ])
+    model.compile(
+        optimizer=keras.optimizers.SGD(learning_rate=0.5),
+        loss="binary_crossentropy",
+        metrics=["accuracy"]          # <- lowercase
+    )
+    return model
+
+# ===== Training helper =====
+def train_and_report(model, Xtr, ytr, Xte, yte, epochs=300, verbose=0, title=""):
+    history = model.fit(Xtr, ytr, epochs=epochs, verbose=verbose)
+    tr_loss, tr_acc = model.evaluate(Xtr, ytr, verbose=0)
+    te_loss, te_acc = model.evaluate(Xte, yte, verbose=0)
+    print(f"{title} -> train: loss={tr_loss:.4f}, acc={tr_acc:.4f} | test: loss={te_loss:.4f}, acc={te_acc:.4f}")
+    fig, ax = plt.subplots(1, 2, figsize=(10, 4))
+    ax[0].plot(history.history["loss"]); ax[0].set_title(f"{title} - Loss"); ax[0].grid(True)
+    ax[1].plot(history.history["accuracy"]); ax[1].set_title(f"{title} - Accuracy"); ax[1].grid(True)
+    plt.tight_layout(); plt.show()
+    return history, (tr_loss, tr_acc, te_loss, te_acc)
+
+# ===== Decision boundary (lean) =====
+def plot_boundary(model, X, y, h=0.02, title=""):
+    x_min, x_max = X[:,0].min()-0.5, X[:,0].max()+0.5
+    y_min, y_max = X[:,1].min()-0.5, X[:,1].max()+0.5
+    xx, yy = np.meshgrid(np.arange(x_min, x_max, h),
+                         np.arange(y_min, y_max, h))
+    Z = model.predict(np.c_[xx.ravel(), yy.ravel()], verbose=0).reshape(xx.shape)
+    plt.figure(figsize=(5.5, 5))
+    plt.contourf(xx, yy, Z, cmap=plt.cm.coolwarm, alpha=0.6)
+    plt.scatter(X[:,0], X[:,1], c=y, edgecolor="k", cmap=plt.cm.coolwarm, s=25)
+    plt.title(title); plt.xlabel("x1"); plt.ylabel("x2"); plt.grid(True, alpha=0.3)
+    plt.show()
+
+# ===== Run on MOONS (train/test) =====
+Xm_tr, Xm_te, ym_tr, ym_te = train_test_split(X_moons, y_moons, test_size=0.3, random_state=42, stratify=y_moons)
+input_dim = 2
+
+lin_moons = linearModelGenerator(input_dim)
+hist_lin_moons, _ = train_and_report(lin_moons, Xm_tr, ym_tr, Xm_te, ym_te, epochs=50, title="Moons - Linear (expect poor acc)")
+plot_boundary(lin_moons, X_moons, y_moons, title="Moons - Linear Decision Boundary")
+
+nn_moons = nonLinearModelGenerator(input_dim, hidden_units=8, hidden_act="tanh")
+hist_nn_moons, _ = train_and_report(nn_moons, Xm_tr, ym_tr, Xm_te, ym_te, epochs=100, title="Moons - Nonlinear (expect high acc)")
+plot_boundary(nn_moons, X_moons, y_moons, title="Moons - Nonlinear Decision Boundary")
+
+# ===== Run on CIRCLES (train/test) =====
+Xc_tr, Xc_te, yc_tr, yc_te = train_test_split(X_circles, y_circles, test_size=0.3, random_state=42, stratify=y_circles)
+
+lin_circles = linearModelGenerator(input_dim)
+hist_lin_circles, _ = train_and_report(lin_circles, Xc_tr, yc_tr, Xc_te, yc_te, epochs=50, title="Circles - Linear (expect poor acc)")
+plot_boundary(lin_circles, X_circles, y_circles, title="Circles - Linear Decision Boundary")
+
+nn_circles = nonLinearModelGenerator(input_dim, hidden_units=8, hidden_act="tanh")
+hist_nn_circles, _ = train_and_report(nn_circles, Xc_tr, yc_tr, Xc_te, yc_te, epochs=150, title="Circles - Nonlinear (expect high acc)")
+plot_boundary(nn_circles, X_circles, y_circles, title="Circles - Nonlinear Decision Boundary")
